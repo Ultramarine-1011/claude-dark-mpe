@@ -1,0 +1,136 @@
+name: Verify theme install
+
+on: [push, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - name: Compile stylesheet variants and verify docs assets
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node --input-type=module -e '
+            import less from "less";
+            import { existsSync, readFileSync } from "node:fs";
+            const src = readFileSync("style.less", "utf8");
+            if (/Material Symbols Outlined|#enable-theme\(/i.test(src)) throw new Error("Clean-room check failed");
+            const { css } = await less.render(src);
+            for (const part of ["#262624", "#ffffff", ".katex", ".token.keyword", "@media print", "content: attr(href)", "counter(h-major)", "for=\"html-export\"", "md-sidebar-toc-resize-handle", "data:image/svg+xml"]) {
+              if (!css.includes(part)) throw new Error(`Missing ${part}`);
+            }
+            if (/content:\s*"h[1-6]"/.test(css)) throw new Error("Heading tag hover tooltip must be removed");
+            if (/content:\s*attr\(class\)/.test(css)) throw new Error("Code block class tooltip must be removed");
+            const preview = await less.render(src, { modifyVars: { "claude-variant": "preview", "theme-code-colors": "false" } });
+            if (!preview.css.includes("#262624") || preview.css.includes(".token.keyword")) throw new Error("Invalid preview variant");
+            const code = await less.render(src, { modifyVars: { "claude-variant": "code" } });
+            if (!code.css.includes(".token.keyword") || !code.css.includes("@media print") || code.css.includes("--bg-primary:")) throw new Error("Invalid code variant");
+            for (const img of ["docs/screenshots/dark-preview-toc.png", "docs/screenshots/math-preview.png", "docs/screenshots/light-pdf-export.png"]) {
+              if (!existsSync(img)) throw new Error(`Missing screenshot ${img}`);
+            }
+          '
+      - name: Verify rollback, install, HTML/PDF export, reinstall, and uninstall in MPE 0.8.41
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $fixture = Join-Path $env:RUNNER_TEMP 'MPE fixture'
+          $archive = Join-Path $env:RUNNER_TEMP 'mpe.zip'
+          $url = 'https://open-vsx.org/api/shd101wyy/markdown-preview-enhanced/0.8.41/file/shd101wyy.markdown-preview-enhanced-0.8.41.vsix'
+          Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 120
+          Expand-Archive -LiteralPath $archive -DestinationPath $fixture
+          $extension = Join-Path $fixture 'extension'
+          $originals = @('package.json', 'out/native/extension.js', 'crossnote/webview/preview.js')
+          $installed = $originals + @('crossnote/styles/preview_theme/claude-dark.css', 'crossnote/styles/prism_theme/claude-dark.css')
+          $before = Get-FileHash -LiteralPath ($originals | ForEach-Object { Join-Path $extension $_ })
+
+          # 1. Whole-install rollback check on mid-install write failure
+          $webviewDir = Join-Path $extension 'crossnote/webview'
+          $webviewJs = Join-Path $extension 'crossnote/webview/preview.js'
+          $lockStream = $null
+          try {
+            if ($IsWindows) {
+              $lockStream = [System.IO.File]::Open($webviewJs, 'Open', 'ReadWrite', 'None')
+            } else {
+              chmod 555 $webviewDir
+            }
+            $PSNativeCommandUseErrorActionPreference = $false
+            npm run install:menus -- $extension
+            $installExit = $LASTEXITCODE
+            $PSNativeCommandUseErrorActionPreference = $true
+            if ($installExit -eq 0) { throw 'Expected install:menus to fail under simulated write lock' }
+          } finally {
+            if ($lockStream) { $lockStream.Dispose() }
+            if (-not $IsWindows) { chmod 755 $webviewDir }
+          }
+          $afterRollback = Get-FileHash -LiteralPath ($originals | ForEach-Object { Join-Path $extension $_ })
+          if (Compare-Object $before.Hash $afterRollback.Hash -SyncWindow 0) { throw 'Rollback did not restore original files.' }
+          if (Test-Path (Join-Path $extension '.claude-dark-backup')) { throw 'Rollback left .claude-dark-backup behind.' }
+          foreach ($cssPath in @($installed[3], $installed[4])) {
+            if (Test-Path (Join-Path $extension $cssPath)) { throw "Rollback left $cssPath behind." }
+          }
+
+          # 2. Normal install & manifest/style assertions
+          npm run install:menus -- $extension
+          $paths = $installed | ForEach-Object { Join-Path $extension $_ }
+          $firstInstall = Get-FileHash -LiteralPath $paths
+
+          node --check (Join-Path $extension $originals[1])
+          node --check (Join-Path $extension $originals[2])
+          $manifest = Get-Content -Raw -LiteralPath $paths[0] | ConvertFrom-Json
+          foreach ($setting in @('previewTheme', 'codeBlockTheme')) {
+            $enum = $manifest.contributes.configuration.properties."markdown-preview-enhanced.$setting".enum
+            if (@($enum -eq 'claude-dark.css').Count -ne 1) { throw "Incorrect menu setting $setting" }
+          }
+          foreach ($cmd in @('claude-dark.exportHtmlAndOpen', 'claude-dark.exportPdfAndOpen')) {
+            if (@($manifest.contributes.commands.command -eq $cmd).Count -ne 1) { throw "Missing command $cmd" }
+            if (@($manifest.contributes.menus.'editor/context'.command -eq $cmd).Count -ne 1) { throw "Missing editor/context $cmd" }
+            if (@($manifest.contributes.menus.'explorer/context'.command -eq $cmd).Count -ne 1) { throw "Missing explorer/context $cmd" }
+          }
+          $preview = Get-Content -Raw -LiteralPath $paths[3]
+          $prism = Get-Content -Raw -LiteralPath $paths[4]
+          if ($preview -notmatch '#262624' -or $preview -notmatch '#ffffff' -or $preview -match '\.token\.keyword' -or
+              $prism -notmatch '\.token\.keyword' -or $prism -notmatch '@media print' -or $prism -match '--bg-primary:') {
+            throw 'The two menu styles must work independently.'
+          }
+
+          # 3. Export HTML & PDF verification
+          npm run export:html -- preview.md --no-open --ext $extension
+          if (-not (Test-Path 'preview.html')) { throw 'preview.html was not generated' }
+          $exported = Get-Content -Raw -Encoding utf8 -LiteralPath 'preview.html'
+          foreach ($part in @('md-sidebar-toc', 'md-sidebar-toc-resize-handle', 'sidebar-toc-btn', '列表、任务与定义', 'katex')) {
+            if ($exported -notmatch [regex]::Escape($part)) { throw "Exported HTML missing $part" }
+          }
+          Remove-Item -LiteralPath 'preview.html' -Force
+
+          npm run export:pdf -- preview.md --no-open --ext $extension
+          if (-not (Test-Path 'preview.pdf')) { throw 'preview.pdf was not generated' }
+          $pdfBytes = [System.IO.File]::ReadAllBytes((Resolve-Path 'preview.pdf'))
+          if ($pdfBytes.Length -lt 10000) { throw "preview.pdf too small ($($pdfBytes.Length) bytes)" }
+          $pdfHeader = [System.Text.Encoding]::ASCII.GetString($pdfBytes, 0, 5)
+          if ($pdfHeader -ne '%PDF-') { throw "Invalid PDF header: $pdfHeader" }
+          Remove-Item -LiteralPath 'preview.pdf' -Force
+
+          # 4. Idempotent reinstall & exact uninstall restore
+          npm run install:menus -- $extension
+          $secondInstall = Get-FileHash -LiteralPath $paths
+          if (Compare-Object $firstInstall.Hash $secondInstall.Hash -SyncWindow 0) { throw 'Reinstall changed files.' }
+          $backup = Get-FileHash -LiteralPath ($originals | ForEach-Object { Join-Path $extension '.claude-dark-backup' $_ })
+          if (Compare-Object $before.Hash $backup.Hash -SyncWindow 0) { throw 'Backup differs from original files.' }
+
+          npm run uninstall:menus -- $extension
+          $restored = Get-FileHash -LiteralPath ($originals | ForEach-Object { Join-Path $extension $_ })
+          if (Compare-Object $before.Hash $restored.Hash -SyncWindow 0) { throw 'Restore differs from original files.' }
+          if (Test-Path (Join-Path $extension '.claude-dark-backup')) { throw 'Backup directory was not removed on restore.' }

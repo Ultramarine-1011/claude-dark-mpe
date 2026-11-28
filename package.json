@@ -1,0 +1,16 @@
+{
+  "name": "claude-dark-mpe",
+  "version": "1.0.0",
+  "description": "Warm dark reading theme with light print/PDF export and interactive TOC for Markdown Preview Enhanced",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "install:menus": "node scripts/install-menus.mjs",
+    "uninstall:menus": "node scripts/install-menus.mjs --restore",
+    "export:html": "node scripts/export.mjs html",
+    "export:pdf": "node scripts/export.mjs pdf"
+  },
+  "devDependencies": {
+    "less": "4.9.1"
+  }
+}

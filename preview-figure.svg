@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="180" viewBox="0 0 640 180">
+  <rect width="640" height="180" fill="#30302E"/>
+  <rect x="24" y="24" width="592" height="132" fill="none" stroke="#4D4C48"/>
+  <path d="M48 132 C140 132 160 48 248 48 C336 48 340 120 420 96 C490 76 520 60 592 44" fill="none" stroke="#D97757" stroke-width="2"/>
+  <circle cx="248" cy="48" r="3.5" fill="#FAF9F5"/>
+  <circle cx="420" cy="96" r="3.5" fill="#6A9BCC"/>
+  <text x="48" y="156" fill="#9C9A92" font-family="Georgia, serif" font-size="13">Figure 1. A quiet curve on a warm ground.</text>
+</svg>
