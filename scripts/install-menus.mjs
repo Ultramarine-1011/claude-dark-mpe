@@ -4,7 +4,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import less from 'less';
 
-const theme = 'claude-dark.css';
+const themes = [
+  { id: 'claude-dark', file: 'claude-dark.css', label: 'Claude Dark', lessTheme: 'dark', anchor: 'atom-dark' },
+  { id: 'claude-light', file: 'claude-light.css', label: 'Claude Light', lessTheme: 'light', anchor: 'atom-light' },
+];
 const supportedVersion = '0.8.41';
 const commandKinds = ['preview-theme', 'code-block-theme'];
 
@@ -16,12 +19,17 @@ const markdownExplorerWhen =
 const contributedCommands = [
   {
     command: 'claude-dark.exportHtmlAndOpen',
-    title: 'Claude Dark: Export HTML & Open',
+    title: 'Claude Theme: Export HTML & Open',
     enablement: '!isWeb',
   },
   {
     command: 'claude-dark.exportPdfAndOpen',
-    title: 'Claude Dark: Export PDF & Open',
+    title: 'Claude Theme: Export PDF & Open',
+    enablement: '!isWeb',
+  },
+  {
+    command: 'claude-dark.switchTheme',
+    title: 'Claude Theme: Switch Dark / Light',
     enablement: '!isWeb',
   },
 ];
@@ -83,9 +91,11 @@ function registerSettings(manifest) {
   const properties = manifest.contributes.configuration.properties;
   for (const key of ['previewTheme', 'codeBlockTheme']) {
     const setting = properties[`markdown-preview-enhanced.${key}`];
-    if (!setting.enum.includes(theme)) setting.enum.push(theme);
-    if (setting.markdownEnumDescriptions?.length === setting.enum.length - 1) {
-      setting.markdownEnumDescriptions.splice(setting.enum.indexOf(theme), 0, 'Claude Dark');
+    for (const t of themes) {
+      if (!setting.enum.includes(t.file)) setting.enum.push(t.file);
+      if (setting.markdownEnumDescriptions?.length === setting.enum.length - 1) {
+        setting.markdownEnumDescriptions.splice(setting.enum.indexOf(t.file), 0, t.label);
+      }
     }
   }
 
@@ -115,17 +125,21 @@ function registerSettings(manifest) {
 }
 
 function registerMenu(source, kind) {
-  const originalId = `select-${kind}-atom-dark`;
-  const themeId = `select-${kind}-claude-dark`;
-  const command = `case"${originalId}":`;
-  const item = source.match(
-    new RegExp(`\\w+\\.default\\.createElement\\(\\w+,\\{id:"${originalId}"[^\\n]*?"atom-dark\\.css"\\)\\),`),
-  )?.[0];
-  if (!item) throw new Error(`找不到 MPE 的 ${kind} 菜单，请使用 README 中的通用安装。`);
+  for (const t of themes) {
+    const originalId = `select-${kind}-${t.anchor}`;
+    const themeId = `select-${kind}-${t.id}`;
+    const anchorCss = `${t.anchor}.css`;
+    const command = `case"${originalId}":`;
+    const item = source.match(
+      new RegExp(`\\w+\\.default\\.createElement\\(\\w+,\\{id:"${originalId}"[^\\n]*?"${anchorCss.replace('.', '\\.')}"\\)\\),`),
+    )?.[0];
+    if (!item) throw new Error(`找不到 MPE 的 ${kind} 菜单 (${t.anchor})，请使用 README 中的通用安装。`);
 
-  const themeItem = item.replace(originalId, themeId).replaceAll('atom-dark.css', theme);
-  source = replaceOnce(source, command, `case"${themeId}":${command}`, kind);
-  return replaceOnce(source, item, item + themeItem, kind);
+    const themeItem = item.replace(originalId, themeId).replaceAll(anchorCss, t.file);
+    source = replaceOnce(source, command, `case"${themeId}":${command}`, `${kind} (${t.id})`);
+    source = replaceOnce(source, item, item + themeItem, `${kind} (${t.id})`);
+  }
+  return source;
 }
 
 function buildTocBlock(tocRuntimeScript) {
@@ -140,24 +154,29 @@ function buildTocBlock(tocRuntimeScript) {
 }
 
 function buildCommandsBlock() {
-  const handler = `async function __claudeDarkRunExport(uriArg,format){try{if(F2()){lr.window.showErrorMessage(lr.l10n.t("Not supported in MPE web extension."));return}let ed=lr.window.activeTextEditor;let target=uriArg&&typeof uriArg.fsPath==="string"?uriArg:ed?.document?.uri;if(!target){lr.window.showWarningMessage(lr.l10n.t("Open a markdown file first."));return}if(target.scheme!=="file"){lr.window.showWarningMessage("Claude Dark export only supports local files.");return}let openDoc=ed&&ed.document&&ed.document.uri.toString()===target.toString()?ed.document:lr.workspace.textDocuments.find(d=>d.uri.toString()===target.toString()||d.uri.fsPath===target.fsPath);if(openDoc){if(!Kf(openDoc)){lr.window.showWarningMessage(lr.l10n.t("Open a markdown file first."));return}if(openDoc.isDirty){let saved=await openDoc.save();if(!saved)return}}else{let exts=ki("markdownFileExtensions")??[];let ext=eD.extname(target.fsPath).toLowerCase();if(!exts.includes(ext)){lr.window.showWarningMessage(lr.l10n.t("Open a markdown file first."));return}}await lr.window.withProgress({location:lr.ProgressLocation.Notification,title:format==="pdf"?"Claude Dark: Exporting PDF...":"Claude Dark: Exporting HTML..."},async()=>{let provider=await a(target);let engine=provider.getEngine(target);if(format==="pdf"){let out=await engine.chromeExport({fileType:"pdf",openFileAfterGeneration:!0});lr.window.showInformationMessage(\`File \${i6.basename(out)} was created at path: \${out}\`)}else{let out=await engine.htmlExport({offline:!0});R5e(out);lr.window.showInformationMessage(lr.l10n.t("File {name} was created at path: {path}",{name:i6.basename(out),path:out}))}})}catch(err){lr.window.showErrorMessage(String(err))}}`;
+  const handler = `async function __claudeDarkRunExport(uriArg,format){try{if(F2()){lr.window.showErrorMessage(lr.l10n.t("Not supported in MPE web extension."));return}let ed=lr.window.activeTextEditor;let target=uriArg&&typeof uriArg.fsPath==="string"?uriArg:ed?.document?.uri;if(!target){lr.window.showWarningMessage(lr.l10n.t("Open a markdown file first."));return}if(target.scheme!=="file"){lr.window.showWarningMessage("Claude Theme export only supports local files.");return}let openDoc=ed&&ed.document&&ed.document.uri.toString()===target.toString()?ed.document:lr.workspace.textDocuments.find(d=>d.uri.toString()===target.toString()||d.uri.fsPath===target.fsPath);if(openDoc){if(!Kf(openDoc)){lr.window.showWarningMessage(lr.l10n.t("Open a markdown file first."));return}if(openDoc.isDirty){let saved=await openDoc.save();if(!saved)return}}else{let exts=ki("markdownFileExtensions")??[];let ext=eD.extname(target.fsPath).toLowerCase();if(!exts.includes(ext)){lr.window.showWarningMessage(lr.l10n.t("Open a markdown file first."));return}}await lr.window.withProgress({location:lr.ProgressLocation.Notification,title:format==="pdf"?"Claude Theme: Exporting PDF...":"Claude Theme: Exporting HTML..."},async()=>{let provider=await a(target);let engine=provider.getEngine(target);if(format==="pdf"){let out=await engine.chromeExport({fileType:"pdf",openFileAfterGeneration:!0});lr.window.showInformationMessage(\`File \${i6.basename(out)} was created at path: \${out}\`)}else{let out=await engine.htmlExport({offline:!0});R5e(out);lr.window.showInformationMessage(lr.l10n.t("File {name} was created at path: {path}",{name:i6.basename(out),path:out}))}})}catch(err){lr.window.showErrorMessage(String(err))}}`;
+  const switchHandler = `async function __claudeDarkSwitchTheme(){try{let cfg=lr.workspace.getConfiguration("markdown-preview-enhanced");let cur=cfg.get("previewTheme");let next=cur==="claude-light.css"?"claude-dark.css":"claude-light.css";let insp=cfg.inspect("previewTheme");let target=insp&&insp.workspaceValue!==undefined?lr.ConfigurationTarget.Workspace:lr.ConfigurationTarget.Global;await cfg.update("previewTheme",next,target);let codeTheme=cfg.get("codeBlockTheme");if(codeTheme==="claude-dark.css"||codeTheme==="claude-light.css"){let codeInsp=cfg.inspect("codeBlockTheme");let codeTarget=codeInsp&&codeInsp.workspaceValue!==undefined?lr.ConfigurationTarget.Workspace:lr.ConfigurationTarget.Global;await cfg.update("codeBlockTheme",next,codeTarget)}lr.window.showInformationMessage(\`Switched MPE theme to \${next==="claude-light.css"?"Claude Light":"Claude Dark"}.\`)}catch(err){lr.window.showErrorMessage(String(err))}}`;
   return (
     commandsAnchor +
-    `(()=>{${handler}` +
+    `(()=>{${handler}${switchHandler}` +
     `e.subscriptions.push(lr.commands.registerCommand("claude-dark.exportHtmlAndOpen",u=>__claudeDarkRunExport(u,"html")));` +
     `e.subscriptions.push(lr.commands.registerCommand("claude-dark.exportPdfAndOpen",u=>__claudeDarkRunExport(u,"pdf")));` +
+    `e.subscriptions.push(lr.commands.registerCommand("claude-dark.switchTheme",()=>__claudeDarkSwitchTheme()));` +
     `})(),`
   );
 }
 
 function buildCliExportsBlock() {
   return (
-    `async function __claudeDarkExport({filePath,format="html",open=!0,config={}}={}){` +
+    `async function __claudeDarkExport({filePath,format="html",open=!0,theme="",config={}}={}){` +
     `const p=require("node:path");` +
     `const abs=p.resolve(filePath);` +
     `let nbDir=p.dirname(abs);` +
     `Pv.setCrossnoteBuildDirectory(p.resolve(__dirname,"../../crossnote"));` +
-    `const nb=await dhr.init({notebookPath:nbDir,config:{previewTheme:"${theme}",codeBlockTheme:"${theme}",...config}});` +
+    `const normTheme=theme==="light"||theme==="claude-light.css"?"claude-light.css":theme==="dark"||theme==="claude-dark.css"?"claude-dark.css":"";` +
+    `const previewTheme=normTheme||(config.previewTheme==="claude-light.css"||config.previewTheme==="claude-dark.css"?config.previewTheme:"claude-dark.css");` +
+    `const codeBlockTheme=normTheme||(!config.codeBlockTheme||config.codeBlockTheme==="auto.css"?previewTheme:config.codeBlockTheme);` +
+    `const nb=await dhr.init({notebookPath:nbDir,config:{...config,previewTheme,codeBlockTheme}});` +
     `const engine=nb.getNoteMarkdownEngine(abs);` +
     `if(format==="pdf"){return await engine.chromeExport({fileType:"pdf",openFileAfterGeneration:!!open});}` +
     `const out=await engine.htmlExport({offline:!0});` +
@@ -289,19 +308,39 @@ async function install(extensionPath) {
 
   registerSettings(manifest);
   const menu = commandKinds.reduce(registerMenu, preview);
-  let engine = replaceOnce(main, 'Dh.AutoPrismThemeMap={', `Dh.AutoPrismThemeMap={"${theme}":"${theme}",`, '自动代码块主题');
-  // Keep Claude Dark loaded for PDF export so its print palette can take effect.
+  const themeFiles = JSON.stringify(themes.map((t) => t.file));
+  const autoPrismEntries = themes.map((t) => `"${t.file}":"${t.file}",`).join('');
+  let engine = replaceOnce(main, 'Dh.AutoPrismThemeMap={', `Dh.AutoPrismThemeMap={${autoPrismEntries}`, '自动代码块主题');
+  engine = replaceOnce(
+    engine,
+    'Dh.PreviewThemeColorCounterparts={',
+    'Dh.PreviewThemeColorCounterparts={"claude-light.css":"claude-dark.css","claude-dark.css":"claude-light.css",',
+    '预览主题明暗映射',
+  );
+  engine = replaceOnce(
+    engine,
+    'Dh.PrismThemeColorCounterparts={',
+    'Dh.PrismThemeColorCounterparts={"claude-light.css":"claude-dark.css","claude-dark.css":"claude-light.css",',
+    '代码块主题明暗映射',
+  );
+  // Keep Claude Dark / Light loaded for PDF export so each print palette can take effect.
   engine = replaceOnce(
     engine,
     'if(J&&!r.isPresentationMode)V+=',
-    `if(J&&!r.isPresentationMode&&this.getPrismTheme(r.isPresentationMode,r)!=="${theme}")V+=`,
+    `if(J&&!r.isPresentationMode&&!${themeFiles}.includes(this.getPrismTheme(r.isPresentationMode,r)))V+=`,
     '代码块导出',
   );
   engine = replaceOnce(
     engine,
     'if(J)V+=await this.fs.readFile(Ro.resolve(ZA(),"./styles/preview_theme/github-light.css"))',
-    `if(J&&et!=="${theme}")V+=await this.fs.readFile(Ro.resolve(ZA(),"./styles/preview_theme/github-light.css"))`,
+    `if(J&&!${themeFiles}.includes(et))V+=await this.fs.readFile(Ro.resolve(ZA(),"./styles/preview_theme/github-light.css"))`,
     '预览导出',
+  );
+  engine = replaceOnce(
+    engine,
+    'printBackground:this.notebook.config.printBackground,',
+    'printBackground:this.notebook.config.printBackground||this.notebook.config.previewTheme==="claude-light.css",',
+    '浅色 PDF 背景导出',
   );
   engine = upsertMarkedBlock(engine, 'TOC', tocAnchor, buildTocBlock(tocRuntimeScript), 'HTML 导出目录');
   engine = upsertMarkedBlock(engine, 'COMMANDS', commandsAnchor, buildCommandsBlock(), '编辑器导出命令');
@@ -309,16 +348,25 @@ async function install(extensionPath) {
 
   const lessPath = fileURLToPath(new URL('../style.less', import.meta.url));
   const style = await readFile(lessPath, 'utf8');
-  const results = await Promise.all([
-    less.render(style, { filename: lessPath, modifyVars: { 'claude-variant': 'preview', 'theme-code-colors': 'false' } }),
-    less.render(style, { filename: lessPath, modifyVars: { 'claude-variant': 'code' } }),
-  ]);
+  const cssTargets = await Promise.all(
+    themes.flatMap((t) => [
+      less
+        .render(style, {
+          filename: lessPath,
+          modifyVars: { 'claude-theme': t.lessTheme, 'claude-variant': 'preview', 'theme-code-colors': 'false' },
+        })
+        .then((res) => ({ targetPath: join(root, 'crossnote', 'styles', 'preview_theme', t.file), css: res.css })),
+      less
+        .render(style, {
+          filename: lessPath,
+          modifyVars: { 'claude-theme': t.lessTheme, 'claude-variant': 'code' },
+        })
+        .then((res) => ({ targetPath: join(root, 'crossnote', 'styles', 'prism_theme', t.file), css: res.css })),
+    ]),
+  );
 
-  const previewCssPath = join(root, 'crossnote', 'styles', 'preview_theme', theme);
-  const prismCssPath = join(root, 'crossnote', 'styles', 'prism_theme', theme);
-  const [prevPreviewCss, prevPrismCss, liveManifestBuf, liveMainBuf, livePreviewBuf] = await Promise.all([
-    readOptionalBuffer(previewCssPath),
-    readOptionalBuffer(prismCssPath),
+  const [prevCssBuffers, liveManifestBuf, liveMainBuf, livePreviewBuf] = await Promise.all([
+    Promise.all(cssTargets.map(({ targetPath }) => readOptionalBuffer(targetPath))),
     readFile(join(root, manifestPath)),
     readFile(join(root, mainPath)),
     readFile(join(root, previewPath)),
@@ -345,10 +393,11 @@ async function install(extensionPath) {
       }
     }
 
-    const cssWrites = [
-      [previewCssPath, prevPreviewCss, Buffer.from(results[0].css, 'utf8')],
-      [prismCssPath, prevPrismCss, Buffer.from(results[1].css, 'utf8')],
-    ];
+    const cssWrites = cssTargets.map(({ targetPath, css }, index) => [
+      targetPath,
+      prevCssBuffers[index],
+      Buffer.from(css, 'utf8'),
+    ]);
     for (const [targetPath, previousContent, nextContent] of cssWrites) {
       if (previousContent instanceof Buffer && previousContent.equals(nextContent)) continue;
       await writeAtomic(targetPath, nextContent);
@@ -374,7 +423,9 @@ async function install(extensionPath) {
     throw new Error(`安装失败：${installError.message}。${rollbackDetail}。`);
   }
 
-  console.log(`Claude Dark 已安装到 ${root}。请重新加载编辑器窗口，再从 MPE 预览菜单或右键菜单使用。`);
+  console.log(
+    `Claude Dark & Claude Light 已安装到 ${root}。请重新加载编辑器窗口，再从 MPE 预览菜单、命令面板或右键菜单使用。`,
+  );
 }
 
 async function restore(extensionPath) {
@@ -427,10 +478,12 @@ async function restore(extensionPath) {
     throw new Error(`还原失败：${restoreError.message}。${rollbackDetail}。`);
   }
 
-  await rm(join(root, 'crossnote', 'styles', 'preview_theme', theme), { force: true });
-  await rm(join(root, 'crossnote', 'styles', 'prism_theme', theme), { force: true });
+  for (const t of themes) {
+    await rm(join(root, 'crossnote', 'styles', 'preview_theme', t.file), { force: true });
+    await rm(join(root, 'crossnote', 'styles', 'prism_theme', t.file), { force: true });
+  }
   await rm(backupRoot, { recursive: true, force: true });
-  console.log(`已还原 ${root} 的 MPE 原始文件并移除 Claude Dark 扩展补丁。`);
+  console.log(`已还原 ${root} 的 MPE 原始文件并移除 Claude Dark & Claude Light 扩展补丁。`);
 }
 
 try {

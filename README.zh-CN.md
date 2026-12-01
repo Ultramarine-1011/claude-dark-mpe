@@ -1,14 +1,22 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-# Claude Dark for Markdown Preview Enhanced
+# Claude Dark & Light for Markdown Preview Enhanced
 
-适用于 macOS 和 Windows 上 Cursor、Visual Studio Code 的 **Markdown Preview Enhanced（MPE）** 独立主题实现。屏幕预览与 HTML 导出采用暖深色阅读体验，打印与 PDF 导出自动切换为高对比度浅色纸面，支持中英文混排、KaTeX 公式、代码高亮与导出 HTML 右侧交互式目录。
+适用于 macOS、Windows 与 Linux 上 Cursor、Visual Studio Code 的 **Markdown Preview Enhanced（MPE）** 双主题套件，包含 **Claude Dark** 暖深色与 **Claude Light** 复古暖灰纸面（`#E6E2D8`）两种阅读体验。两套主题完全共用同一套中英文混排、数学公式、代码高亮、交互逻辑与 HTML/PDF 导出管线。
 
-> **非官方主题声明**：本项目为受 Claude 暖深色阅读风格启发的独立社区主题实现，与 Anthropic, PBC 无关，亦未获得其授权、认可或赞助。“Claude” 为 Anthropic, PBC 的商标。
-
-![Claude Dark 深色预览与右侧交互式目录](docs/screenshots/dark-preview-toc.png)
+> **非官方主题声明**：本项目为受 Claude 暖色阅读风格启发的独立社区主题实现，与 Anthropic, PBC 无关，亦未获得其授权、认可或赞助。“Claude” 为 Anthropic, PBC 的商标。
 
 <table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/dark-preview-toc.png" alt="Claude Dark 深色预览与右侧交互式目录">
+      <br><sub>Claude Dark 深色预览与右侧交互式目录</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/light-preview-toc.png" alt="Claude Light 复古暖灰纸面（#E6E2D8）预览与右侧交互式目录">
+      <br><sub>Claude Light 复古暖灰纸面（<code>#E6E2D8</code>）与交互式目录</sub>
+    </td>
+  </tr>
   <tr>
     <td width="50%" align="center">
       <img src="docs/screenshots/math-preview.png" alt="KaTeX 数学公式、表格排版与右侧目录滚动高亮">
@@ -24,22 +32,23 @@
 ## 通用安装（无需修改扩展）
 
 1. 安装 Markdown Preview Enhanced（扩展 ID `shd101wyy.markdown-preview-enhanced`）。
-2. 打开命令面板（macOS 按 `⌘⇧P`，Windows 按 `Ctrl+Shift+P`），运行 **Markdown Preview Enhanced: Customize CSS (Global)**。
+2. 打开命令面板（macOS 按 `⌘⇧P`，Windows / Linux 按 `Ctrl+Shift+P`），运行 **Markdown Preview Enhanced: Customize CSS (Global)**。
 3. 如有现有规则，先备份编辑器打开的 `style.less`；将本仓库 [`style.less`](style.less) 全文复制进去并保存，然后重新打开 MPE 预览。
-4. 为避免内置主题叠加干扰，建议将 MPE 预览主题设为 `none.css`，代码块主题设为 `default.css`。
+4. 如需在通用安装中切换为 Light 主题，只需将 `style.less` 顶部的 `@claude-theme: dark;` 改为 `@claude-theme: light;` 并保存即可。
+5. 为避免内置主题叠加干扰，建议将 MPE 预览主题设为 `none.css`，代码块主题设为 `default.css`。
 
 MPE 0.8.41 的默认全局样式路径如下（若设置了 `markdown-preview-enhanced.configPath` 则以该目录为准）：
 
 | 系统 | 全局样式路径 |
 | --- | --- |
-| macOS | `~/.local/state/crossnote/style.less`（若设置了 `XDG_CONFIG_HOME` 则为 `$XDG_CONFIG_HOME/crossnote/style.less`） |
+| macOS / Linux | `~/.local/state/crossnote/style.less`（若设置了 `XDG_CONFIG_HOME` 则为 `$XDG_CONFIG_HOME/crossnote/style.less`） |
 | Windows | `%USERPROFILE%\.crossnote\style.less` |
 
-卸载时还原备份，或从全局 `style.less` 中移除 Claude Dark 内容即可。
+卸载时还原备份，或从全局 `style.less` 中移除 Claude Dark / Light 内容即可。
 
-## 高级安装（注册菜单、快捷导出与 HTML 侧边栏目录）
+## 高级安装（注册菜单、主题切换、快捷导出与 HTML 侧边栏目录）
 
-支持 macOS 与 Windows 上的 MPE **0.8.41 桌面版**（需 Node.js 20 或更新版本）。通用 CSS 安装方式仍然完整保留，无需修改扩展即可使用全部核心样式。
+支持 macOS、Windows 与 Linux 上的 MPE **0.8.41 桌面版**（需 Node.js 20 或更新版本）。通用 CSS 安装方式仍然完整保留，无需修改扩展即可使用全部核心样式。
 
 1. 在命令面板搜索 **Open Extensions Folder**（常见位置为 Cursor 的 `~/.cursor/extensions/` 或 VS Code 的 `~/.vscode/extensions/`，Windows 中 `~` 为 `%USERPROFILE%`），找到 `shd101wyy.markdown-preview-enhanced-0.8.41*` 目录。
 2. 完全退出对应编辑器，在本仓库目录运行：
@@ -49,9 +58,12 @@ npm ci
 npm run install:menus -- "MPE 扩展目录的完整路径"
 ```
 
-3. 重新打开编辑器，在 MPE 预览右键菜单中从 **预览主题 → 暗色** 与 **代码块主题 → 暗色** 选择 `claude-dark.css`（代码块设为 `auto.css` 时也会自动跟随切换）。若此前使用过通用安装，请先清空全局 `style.less` 中的 Claude Dark 样式。
+3. 重新打开编辑器，可通过以下任一方式切换 Dark / Light 主题：
+   - 在 MPE 预览右键菜单中从 **预览主题 → 暗色** 选择 `claude-dark.css` 或从 **预览主题 → 亮色** 选择 `claude-light.css`（代码块主题保持 `auto.css` 即可自动跟随，也可单独选择 `claude-dark.css` / `claude-light.css`）。
+   - 或直接在命令面板（`⌘⇧P` / `Ctrl+Shift+P`）运行 **Claude Theme: Switch Dark / Light**，一键在 Dark 与 Light 间切换并同步匹配的代码块主题。
+   若此前使用过通用安装，请先清空全局 `style.less` 中的 Claude 样式。
 
-安装脚本会校验 MPE `0.8.41` 版本，并将原始文件备份到扩展目录内的 `.claude-dark-backup`。支持幂等重复运行以更新样式或补丁；若安装中途因文件被占用等原因失败，脚本会自动整体回滚所有已修改文件与临时备份。如需一键恢复原始扩展文件，运行：
+安装脚本会校验 MPE `0.8.41` 版本，并将原始文件备份到扩展目录内的 `.claude-dark-backup`。支持幂等重复运行以更新两套主题样式或补丁；若安装中途因文件被占用等原因失败，脚本会自动整体回滚所有已修改文件与临时备份。如需一键恢复原始扩展文件，运行：
 
 ```sh
 npm run uninstall:menus -- "MPE 扩展目录的完整路径"
@@ -61,17 +73,20 @@ npm run uninstall:menus -- "MPE 扩展目录的完整路径"
 
 完成高级安装后，无需提前打开 MPE 预览即可直接导出并在成功后自动打开：
 
-- **编辑器内导出**：在 Markdown 编辑器右键菜单、资源管理器右键菜单或命令面板（`⌘⇧P` / `Ctrl+Shift+P`）中运行：
-  - `Claude Dark: Export HTML & Open`
-  - `Claude Dark: Export PDF & Open`
+- **编辑器内导出**：在 Markdown 编辑器右键菜单、资源管理器右键菜单或命令面板（`⌘⇧P` / `Ctrl+Shift+P`）中运行，导出主题与当前启用的 `claude-dark.css` 或 `claude-light.css` 保持一致：
+  - `Claude Theme: Export HTML & Open`
+  - `Claude Theme: Export PDF & Open`
+  - `Claude Theme: Switch Dark / Light`
 - **命令行导出**：
   ```sh
   npm run export:html -- path/to/file.md
   npm run export:pdf -- path/to/file.md
+  npm run export:html -- path/to/file.md --theme light
+  npm run export:pdf -- path/to/file.md --theme light
   ```
-  可选参数：`--no-open`（仅生成文件不自动打开）、`--ext "<MPE 扩展目录>"`（显式指定扩展目录；默认自动查找已打补丁的 Cursor / VS Code MPE 0.8.41）。
+  可选参数：`--theme <dark|light>`（显式指定导出主题，覆盖编辑器当前配置）、`--no-open`（仅生成文件不自动打开）、`--ext "<MPE 扩展目录>"`（显式指定扩展目录；默认自动查找已打补丁的 Cursor / VS Code MPE 0.8.41）。
 
-导出直接复用 MPE 原生 Crossnote 引擎，默认在源文件同目录生成同名 `.html` / `.pdf`。HTML 使用 MPE 的 `offline` 离线模式将样式表、KaTeX 资源、Mermaid 图形、内联 SVG 图标与目录脚本全量内嵌进单文件 HTML（默认 `@import-fonts: true` 时仍会保留 Google Fonts `@import` 规则，联网时加载在线字体，离线或不可达时自动回退至本地系统字体；详见[字体](#字体)）。PDF 使用浅色纸面打印样式（需本机安装 Chrome/Chromium 或已配置 `markdown-preview-enhanced.chromePath`）。
+导出直接复用 MPE 原生 Crossnote 引擎，默认在源文件同目录生成同名 `.html` / `.pdf`。HTML 使用 MPE 的 `offline` 离线模式将样式表、KaTeX 资源、Mermaid 图形、内联 SVG 图标与目录脚本全量内嵌进单文件 HTML（默认 `@import-fonts: true` 时仍会保留 Google Fonts `@import` 规则，联网时加载在线字体，离线或不可达时自动回退至本地系统字体；详见[字体](#字体)）。Dark 主题 PDF 导出使用高对比度白底纸面打印样式，Light 主题 PDF 导出则整页保持柔和的 `#E6E2D8` 复古暖灰纸张底色（需本机安装 Chrome/Chromium 或已配置 `markdown-preview-enhanced.chromePath`）。
 
 ## 导出 HTML 侧边栏目录
 
@@ -108,20 +123,22 @@ npm run uninstall:menus -- "MPE 扩展目录的完整路径"
 
 ## 颜色规范
 
-| Token | 屏幕（深色） | 打印 / PDF（浅色） | 用途 |
-| --- | --- | --- | --- |
-| `--bg-primary` | `#262624` | `#ffffff` | 页面背景 |
-| `--bg-secondary` | `#30302e` | `#f7f4ee` | 目录、引用、屏幕表头、Mermaid 卡片 |
-| `--bg-deep` | `#1f1e1d` | `#f3f0e8` | 代码块底色（屏幕）、行内代码、打印表头 |
-| `--text-heading` | `#faf9f5` | `#1f1e1d` | 标题、加粗 |
-| `--text-normal` | `#e8e6dc` | `#2a2824` | 正文、KaTeX 公式 |
-| `--text-muted` | `#c2c0b6` | `#5c5952` | 引用、脚注、目录条目 |
-| `--text-faint` | `#9c9a92` | `#7a776f` | 删除线、有序编号、代码注释与行号 |
-| `--border-muted` | `#3d3d3a` | `#d9d3c7` | 细边框与分隔线 |
-| `--border-bold` | `#4d4c48` | `#8a8478` | H2 底线（屏幕）、`<kbd>` 边框 |
-| `--accent` | `#d97757` | `#b85c3c` | H1 下划线、引用左线、脚注、目录激活态、链接悬停 |
-| `--accent-blue` | `#6a9bcc` | `#2f5578` | 链接、函数名、Info/Note 提示 |
-| `--accent-green` | `#788c5d` | `#4f6840` | 字符串、Tip/Success 提示 |
+| Token | Claude Dark（屏幕） | Claude Light（屏幕与 PDF） | Claude Dark（打印 / PDF） | 用途 |
+| --- | --- | --- | --- | --- |
+| `--bg-primary` | `#262624` | `#e6e2d8` | `#ffffff` | 页面背景 |
+| `--bg-secondary` | `#30302e` | `#dedad0` | `#f7f4ee` | 目录、引用、表头、Mermaid 卡片 |
+| `--bg-deep` | `#1f1e1d` | `#dcd8ce` | `#f3f0e8` | 代码块底色、行内代码 |
+| `--bg-hover` | `#353430` | `#d5d1c7` | `#f7f4ee` | Hover 背景（表格行、目录、按钮） |
+| `--text-heading` | `#faf9f5` | `#292824` | `#1f1e1d` | 标题、加粗 |
+| `--text-normal` | `#e8e6dc` | `#292824` | `#2a2824` | 正文、KaTeX/MathJax 公式 |
+| `--text-muted` | `#c2c0b6` | `#57544c` | `#5c5952` | 引用、脚注、目录条目 |
+| `--text-faint` | `#9c9a92` | `#6b685f` | `#7a776f` | 删除线、有序编号、代码注释与行号 |
+| `--border-muted` | `#3d3d3a` | `#ccc8be` | `#d9d3c7` | 细边框与分隔线 |
+| `--border-bold` | `#4d4c48` | `#b8b3a8` | `#8a8478` | H2 底线、`<kbd>` 边框、Mermaid 节点描边 |
+| `--accent` | `#d97757` | `#d97757` | `#b85c3c` | 品牌强调色、H1 下划线、引用左线、任务复选框 |
+| `--accent-text` | `#d97757` | `#a74d32` | `#b85c3c` | 强调文字（目录激活态、脚注、链接悬停） |
+| `--link-color` | `#8fb4d6` | `#345d8c` | `#2f5578` | 链接、函数名 |
+| `--selection` | `rgb(217 119 87 / 0.32)` | `#dfc4b1` | `#f0d9cc` | 文本选区 |
 
 ## 字体
 

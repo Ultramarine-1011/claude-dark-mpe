@@ -1,7 +1,7 @@
 {
   "name": "claude-dark-mpe",
   "version": "1.0.0",
-  "description": "Warm dark reading theme with light print/PDF export and interactive TOC for Markdown Preview Enhanced",
+  "description": "Warm dark and vintage paper light reading themes with interactive TOC and HTML/PDF export for Markdown Preview Enhanced",
   "license": "MIT",
   "private": true,
   "scripts": {

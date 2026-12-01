@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -29,17 +29,34 @@ jobs:
             import { existsSync, readFileSync } from "node:fs";
             const src = readFileSync("style.less", "utf8");
             if (/Material Symbols Outlined|#enable-theme\(/i.test(src)) throw new Error("Clean-room check failed");
-            const { css } = await less.render(src);
+
+            const dark = (await less.render(src, { modifyVars: { "claude-theme": "dark", "claude-variant": "global" } })).css;
             for (const part of ["#262624", "#ffffff", ".katex", ".token.keyword", "@media print", "content: attr(href)", "counter(h-major)", "for=\"html-export\"", "md-sidebar-toc-resize-handle", "data:image/svg+xml"]) {
-              if (!css.includes(part)) throw new Error(`Missing ${part}`);
+              if (!dark.includes(part)) throw new Error(`Dark missing ${part}`);
             }
-            if (/content:\s*"h[1-6]"/.test(css)) throw new Error("Heading tag hover tooltip must be removed");
-            if (/content:\s*attr\(class\)/.test(css)) throw new Error("Code block class tooltip must be removed");
-            const preview = await less.render(src, { modifyVars: { "claude-variant": "preview", "theme-code-colors": "false" } });
-            if (!preview.css.includes("#262624") || preview.css.includes(".token.keyword")) throw new Error("Invalid preview variant");
-            const code = await less.render(src, { modifyVars: { "claude-variant": "code" } });
-            if (!code.css.includes(".token.keyword") || !code.css.includes("@media print") || code.css.includes("--bg-primary:")) throw new Error("Invalid code variant");
-            for (const img of ["docs/screenshots/dark-preview-toc.png", "docs/screenshots/math-preview.png", "docs/screenshots/light-pdf-export.png"]) {
+            if (/content:\s*"h[1-6]"/.test(dark)) throw new Error("Heading tag hover tooltip must be removed");
+            if (/content:\s*attr\(class\)/.test(dark)) throw new Error("Code block class tooltip must be removed");
+            const darkPreview = await less.render(src, { modifyVars: { "claude-theme": "dark", "claude-variant": "preview", "theme-code-colors": "false" } });
+            if (!darkPreview.css.includes("#262624") || darkPreview.css.includes(".token.keyword")) throw new Error("Invalid dark preview variant");
+            const darkCode = await less.render(src, { modifyVars: { "claude-theme": "dark", "claude-variant": "code" } });
+            if (!darkCode.css.includes(".token.keyword") || !darkCode.css.includes("@media print") || darkCode.css.includes("--bg-primary:")) throw new Error("Invalid dark code variant");
+
+            const light = (await less.render(src, { modifyVars: { "claude-theme": "light", "claude-variant": "global" } })).css;
+            for (const hex of ["#e6e2d8", "#dedad0", "#dcd8ce", "#d5d1c7", "#ccc8be", "#292824", "#57544c", "#6b685f", "#d97757", "#a74d32", "#345d8c", "#dfc4b1"]) {
+              if (!light.includes(hex)) throw new Error(`Light missing ${hex}`);
+            }
+            for (const leaked of ["#262624", "#1f1e1d", "#30302e", "#353430", "#3d3d3a", "#4d4c48", "#faf9f5", "#e8e6dc", "#c2c0b6", "#9c9a92", "#8fb4d6", "#f0d7cc", "#ffffff"]) {
+              if (light.includes(leaked)) throw new Error(`Light leaked dark/white color ${leaked}`);
+            }
+            const lightPreview = await less.render(src, { modifyVars: { "claude-theme": "light", "claude-variant": "preview", "theme-code-colors": "false" } });
+            if (!lightPreview.css.includes("#e6e2d8") || lightPreview.css.includes(".token.keyword")) throw new Error("Invalid light preview variant");
+            const lightCode = await less.render(src, { modifyVars: { "claude-theme": "light", "claude-variant": "code" } });
+            if (!lightCode.css.includes(".token.keyword") || !lightCode.css.includes("@media print") || lightCode.css.includes("--bg-primary:")) throw new Error("Invalid light code variant");
+            for (const leaked of ["#1f1e1d", "#f7f4ee", "#e8e6dc", "#faf9f5", "#8fb4d6"]) {
+              if (lightCode.css.includes(leaked)) throw new Error(`Light code leaked dark color ${leaked}`);
+            }
+
+            for (const img of ["docs/screenshots/dark-preview-toc.png", "docs/screenshots/light-preview-toc.png", "docs/screenshots/math-preview.png", "docs/screenshots/light-pdf-export.png"]) {
               if (!existsSync(img)) throw new Error(`Missing screenshot ${img}`);
             }
           '
@@ -53,7 +70,12 @@ jobs:
           Expand-Archive -LiteralPath $archive -DestinationPath $fixture
           $extension = Join-Path $fixture 'extension'
           $originals = @('package.json', 'out/native/extension.js', 'crossnote/webview/preview.js')
-          $installed = $originals + @('crossnote/styles/preview_theme/claude-dark.css', 'crossnote/styles/prism_theme/claude-dark.css')
+          $installed = $originals + @(
+            'crossnote/styles/preview_theme/claude-dark.css',
+            'crossnote/styles/prism_theme/claude-dark.css',
+            'crossnote/styles/preview_theme/claude-light.css',
+            'crossnote/styles/prism_theme/claude-light.css'
+          )
           $before = Get-FileHash -LiteralPath ($originals | ForEach-Object { Join-Path $extension $_ })
 
           # 1. Whole-install rollback check on mid-install write failure
@@ -78,7 +100,7 @@ jobs:
           $afterRollback = Get-FileHash -LiteralPath ($originals | ForEach-Object { Join-Path $extension $_ })
           if (Compare-Object $before.Hash $afterRollback.Hash -SyncWindow 0) { throw 'Rollback did not restore original files.' }
           if (Test-Path (Join-Path $extension '.claude-dark-backup')) { throw 'Rollback left .claude-dark-backup behind.' }
-          foreach ($cssPath in @($installed[3], $installed[4])) {
+          foreach ($cssPath in $installed[3..6]) {
             if (Test-Path (Join-Path $extension $cssPath)) { throw "Rollback left $cssPath behind." }
           }
 
@@ -92,36 +114,51 @@ jobs:
           $manifest = Get-Content -Raw -LiteralPath $paths[0] | ConvertFrom-Json
           foreach ($setting in @('previewTheme', 'codeBlockTheme')) {
             $enum = $manifest.contributes.configuration.properties."markdown-preview-enhanced.$setting".enum
-            if (@($enum -eq 'claude-dark.css').Count -ne 1) { throw "Incorrect menu setting $setting" }
+            foreach ($themeFile in @('claude-dark.css', 'claude-light.css')) {
+              if (@($enum -eq $themeFile).Count -ne 1) { throw "Incorrect menu setting $setting ($themeFile)" }
+            }
+          }
+          foreach ($cmd in @('claude-dark.exportHtmlAndOpen', 'claude-dark.exportPdfAndOpen', 'claude-dark.switchTheme')) {
+            if (@($manifest.contributes.commands.command -eq $cmd).Count -ne 1) { throw "Missing command $cmd" }
           }
           foreach ($cmd in @('claude-dark.exportHtmlAndOpen', 'claude-dark.exportPdfAndOpen')) {
-            if (@($manifest.contributes.commands.command -eq $cmd).Count -ne 1) { throw "Missing command $cmd" }
             if (@($manifest.contributes.menus.'editor/context'.command -eq $cmd).Count -ne 1) { throw "Missing editor/context $cmd" }
             if (@($manifest.contributes.menus.'explorer/context'.command -eq $cmd).Count -ne 1) { throw "Missing explorer/context $cmd" }
           }
-          $preview = Get-Content -Raw -LiteralPath $paths[3]
-          $prism = Get-Content -Raw -LiteralPath $paths[4]
-          if ($preview -notmatch '#262624' -or $preview -notmatch '#ffffff' -or $preview -match '\.token\.keyword' -or
-              $prism -notmatch '\.token\.keyword' -or $prism -notmatch '@media print' -or $prism -match '--bg-primary:') {
-            throw 'The two menu styles must work independently.'
+          $darkPreview = Get-Content -Raw -LiteralPath $paths[3]
+          $darkPrism = Get-Content -Raw -LiteralPath $paths[4]
+          $lightPreview = Get-Content -Raw -LiteralPath $paths[5]
+          $lightPrism = Get-Content -Raw -LiteralPath $paths[6]
+          if ($darkPreview -notmatch '#262624' -or $darkPreview -notmatch '#ffffff' -or $darkPreview -match '\.token\.keyword' -or
+              $darkPrism -notmatch '\.token\.keyword' -or $darkPrism -match '--bg-primary:') {
+            throw 'Dark menu styles must remain valid and separated.'
+          }
+          if ($lightPreview -notmatch '#e6e2d8' -or $lightPreview -match '#262624' -or $lightPreview -match '\.token\.keyword' -or
+              $lightPrism -notmatch '\.token\.keyword' -or $lightPrism -notmatch '#dcd8ce' -or $lightPrism -match '--bg-primary:') {
+            throw 'Light menu styles must remain valid and separated.'
           }
 
-          # 3. Export HTML & PDF verification
-          npm run export:html -- preview.md --no-open --ext $extension
-          if (-not (Test-Path 'preview.html')) { throw 'preview.html was not generated' }
-          $exported = Get-Content -Raw -Encoding utf8 -LiteralPath 'preview.html'
-          foreach ($part in @('md-sidebar-toc', 'md-sidebar-toc-resize-handle', 'sidebar-toc-btn', '列表、任务与定义', 'katex')) {
-            if ($exported -notmatch [regex]::Escape($part)) { throw "Exported HTML missing $part" }
-          }
-          Remove-Item -LiteralPath 'preview.html' -Force
+          # 3. Export HTML & PDF verification for both Dark and Light
+          foreach ($themeName in @('dark', 'light')) {
+            npm run export:html -- preview.md --theme $themeName --no-open --ext $extension
+            if (-not (Test-Path 'preview.html')) { throw "preview.html ($themeName) was not generated" }
+            $exported = Get-Content -Raw -Encoding utf8 -LiteralPath 'preview.html'
+            foreach ($part in @('md-sidebar-toc', 'md-sidebar-toc-resize-handle', 'sidebar-toc-btn', '列表、任务与定义', 'katex')) {
+              if ($exported -notmatch [regex]::Escape($part)) { throw "Exported HTML ($themeName) missing $part" }
+            }
+            if ($themeName -eq 'light' -and ($exported -notmatch '#e6e2d8' -or $exported -match '#262624')) {
+              throw 'Light HTML export color check failed'
+            }
+            Remove-Item -LiteralPath 'preview.html' -Force
 
-          npm run export:pdf -- preview.md --no-open --ext $extension
-          if (-not (Test-Path 'preview.pdf')) { throw 'preview.pdf was not generated' }
-          $pdfBytes = [System.IO.File]::ReadAllBytes((Resolve-Path 'preview.pdf'))
-          if ($pdfBytes.Length -lt 10000) { throw "preview.pdf too small ($($pdfBytes.Length) bytes)" }
-          $pdfHeader = [System.Text.Encoding]::ASCII.GetString($pdfBytes, 0, 5)
-          if ($pdfHeader -ne '%PDF-') { throw "Invalid PDF header: $pdfHeader" }
-          Remove-Item -LiteralPath 'preview.pdf' -Force
+            npm run export:pdf -- preview.md --theme $themeName --no-open --ext $extension
+            if (-not (Test-Path 'preview.pdf')) { throw "preview.pdf ($themeName) was not generated" }
+            $pdfBytes = [System.IO.File]::ReadAllBytes((Resolve-Path 'preview.pdf'))
+            if ($pdfBytes.Length -lt 10000) { throw "preview.pdf ($themeName) too small ($($pdfBytes.Length) bytes)" }
+            $pdfHeader = [System.Text.Encoding]::ASCII.GetString($pdfBytes, 0, 5)
+            if ($pdfHeader -ne '%PDF-') { throw "Invalid PDF header ($themeName): $pdfHeader" }
+            Remove-Item -LiteralPath 'preview.pdf' -Force
+          }
 
           # 4. Idempotent reinstall & exact uninstall restore
           npm run install:menus -- $extension
@@ -134,3 +171,6 @@ jobs:
           $restored = Get-FileHash -LiteralPath ($originals | ForEach-Object { Join-Path $extension $_ })
           if (Compare-Object $before.Hash $restored.Hash -SyncWindow 0) { throw 'Restore differs from original files.' }
           if (Test-Path (Join-Path $extension '.claude-dark-backup')) { throw 'Backup directory was not removed on restore.' }
+          foreach ($cssPath in $installed[3..6]) {
+            if (Test-Path (Join-Path $extension $cssPath)) { throw "Uninstall left $cssPath behind." }
+          }

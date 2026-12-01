@@ -9,6 +9,7 @@ function parseArgs(argv) {
   const positionals = [];
   let open = true;
   let extDir = process.env.CLAUDE_DARK_MPE_DIR || '';
+  let theme = '';
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -16,6 +17,11 @@ function parseArgs(argv) {
       open = false;
     } else if (arg === '--open') {
       open = true;
+    } else if (arg === '--theme') {
+      theme = (argv[++i] || '').toLowerCase();
+      if (!theme) throw new Error('--theme 缺少主题参数（dark 或 light）。');
+    } else if (arg.startsWith('--theme=')) {
+      theme = arg.slice('--theme='.length).toLowerCase();
     } else if (arg === '--ext') {
       extDir = argv[++i] || '';
       if (!extDir) throw new Error('--ext 缺少目录参数。');
@@ -28,11 +34,17 @@ function parseArgs(argv) {
     }
   }
 
+  if (theme && !['dark', 'light'].includes(theme)) {
+    throw new Error(`不支持的主题: ${theme}（请使用 dark 或 light）`);
+  }
+
   const [format, filePath, ...extra] = positionals;
   if (!format || !filePath || extra.length || !['html', 'pdf'].includes(format)) {
-    throw new Error('用法：node scripts/export.mjs <html|pdf> <markdown-file> [--no-open] [--ext "<MPE 扩展目录>"]');
+    throw new Error(
+      '用法：node scripts/export.mjs <html|pdf> <markdown-file> [--theme <dark|light>] [--no-open] [--ext "<MPE 扩展目录>"]',
+    );
   }
-  return { format, filePath: resolve(filePath), open, extDir };
+  return { format, filePath: resolve(filePath), open, extDir, theme };
 }
 
 function findExtensionDirs() {
@@ -130,6 +142,8 @@ function readUserMpeConfig() {
   }
 
   const keys = [
+    'previewTheme',
+    'codeBlockTheme',
     'chromePath',
     'printBackground',
     'mermaidTheme',
@@ -154,6 +168,12 @@ function readUserMpeConfig() {
     } catch {
       // Ignore malformed user settings files.
     }
+  }
+  if (!['claude-dark.css', 'claude-light.css'].includes(merged.previewTheme)) {
+    delete merged.previewTheme;
+    delete merged.codeBlockTheme;
+  } else if (!['claude-dark.css', 'claude-light.css', 'auto.css'].includes(merged.codeBlockTheme)) {
+    delete merged.codeBlockTheme;
   }
   return merged;
 }
@@ -201,7 +221,7 @@ function loadMpeModule(extDir) {
 }
 
 async function main() {
-  const { format, filePath, open, extDir } = parseArgs(process.argv.slice(2));
+  const { format, filePath, open, extDir, theme } = parseArgs(process.argv.slice(2));
   if (!existsSync(filePath)) {
     throw new Error(`找不到 Markdown 文件：${filePath}`);
   }
@@ -215,6 +235,7 @@ async function main() {
     filePath,
     format,
     open,
+    theme,
     config: userConfig,
   });
   console.log(outPath);
